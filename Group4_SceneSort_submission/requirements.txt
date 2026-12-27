@@ -1,0 +1,5 @@
+streamlit>=1.52
+numpy
+pandas
+pillow
+altair>=5
