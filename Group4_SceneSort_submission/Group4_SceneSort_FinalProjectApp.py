@@ -194,7 +194,8 @@ STYLE = f"""@import url("https://fonts.googleapis.com/css2?family=Lexend:wght@40
 .stApp .stButton button[kind="primary"]:hover{background:#FFC567;border-color:#FFC567;color:var(--night)}
 .stApp .stButton button p{font:500 1rem var(--head)}
 .stApp .st-key-brand button{min-height:42px;padding:4px 20px}
-.stApp button:focus-visible,.stApp label:has(input:focus-visible){outline:3px solid var(--gold);outline-offset:2px}
+.stApp button:focus-visible,.stApp label[data-focus-visible]{outline:3px solid var(--gold);outline-offset:3px}
+.st-key-steps label[data-focus-visible]{outline-offset:6px}
 [data-testid="stRadioOption"]>div>div:first-child:not([data-testid]),label[data-baseweb="radio"]>div:first-child{display:none}
 .st-key-body [role="radiogroup"]{display:flex;flex-flow:row wrap;gap:10px 8px}
 .st-key-body [role="radiogroup"] label{padding:9px 18px;margin:0;border:1.5px solid #C2CEDE;border-radius:999px;background-color:#fff;cursor:pointer}
@@ -302,6 +303,7 @@ figure{margin:0}
 .st-key-body .st-key-pick [role="radiogroup"]{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .st-key-body .st-key-pick [role="radiogroup"] label{display:block;width:100%;aspect-ratio:1;padding:0;border:0;border-radius:10px;background-color:var(--pale);background-size:cover}
 .st-key-body .st-key-pick [role="radiogroup"] label:has(input:checked){outline:4px solid var(--blue);outline-offset:2px}
+.st-key-pick [role="radiogroup"]>:first-child{display:none}
 .st-key-pick [role="radiogroup"] label:hover{opacity:.85}
 .st-key-pick [role="radiogroup"] p{opacity:0;position:absolute}
 #try-it{scroll-margin-top:100px}
@@ -412,8 +414,8 @@ def photos(pictures, columns):
 
 
 def say(kind, text):
-    """A short statement with an icon: ok (go ahead), ask (a person is needed), bad (a mistake)."""
-    icon = {"ok": "check", "ask": "person", "bad": "close", "pixels": "grid_on", "network": "hub"}[kind]
+    """A short statement with an icon: ok (go ahead), ask (a person is needed), bad (a mistake) and so on."""
+    icon = {"ok": "check", "ask": "person", "bad": "close", "wait": "hourglass_top", "pixels": "grid_on", "network": "hub"}[kind]
     return f'<div class="say {kind}"><span class="icon" aria-hidden="true">{icon}</span><span>{text}</span></div>'
 
 
@@ -931,32 +933,38 @@ def page_recommendation():
                 "<li>Try a convolutional network. It recognises a pattern wherever it appears in a photo.</li></ol>")
 
 
-def use(source):
-    """Remember whether the visitor used the upload box or the test photos last."""
-    st.session_state.source = source
+def show_own_photo():
+    """Runs when the upload box changes. A new photo takes the selection away from the test photos."""
+    if st.session_state.photo is not None:
+        st.session_state.pick = "own"
 
 
 def try_it():
     """Upload a photo or click a test photo -> the network's tag, how sure it is, and what should happen next."""
-    n = len(A["trial_images"])
+    st.session_state.setdefault("pick", 3)                                # start with the fourth test photo
+    tests = range(len(A["trial_images"]))
     left, right = st.columns([5, 6], gap="large")
     with left:
-        file = st.file_uploader("Your photo", type=["jpg", "jpeg", "png", "webp"], on_change=use, args=("upload",),
+        file = st.file_uploader("Your photo", type=["jpg", "jpeg", "png", "webp"], key="photo", on_change=show_own_photo,
                                 help="Your photo is only used for this prediction and is not saved.")
-        # The test photos are a normal radio button. This style puts a photo behind each option.
-        st.html("<style>" + "".join(f'.st-key-pick [role="radiogroup"]>:nth-child({i + 1}) label{{background-image:url({photo("trial_images", i)})}}'
-                                    for i in range(n)) + "</style>")
-        chosen = st.radio("Or one of our test photos", range(n), index=3, key="pick", horizontal=True, width="stretch",
-                          format_func=lambda i: f"Test photo {i + 1}", on_change=use, args=("test",))
-        if file is not None and st.session_state.get("source") != "test":
-            truth = None
+        # The test photos are a normal radio button, and this style puts a photo behind each option.
+        # The first option, "own", is hidden. It is selected while the visitor's own photo is shown.
+        st.html("<style>" + "".join(f'.st-key-pick [role="radiogroup"]>:nth-child({i + 2}) label{{background-image:url({photo("trial_images", i)})}}'
+                                    for i in tests) + "</style>")
+        chosen = st.radio("Or one of our test photos", ["own", *tests], key="pick", horizontal=True, width="stretch",
+                          format_func=lambda i: "Your own photo" if i == "own" else f"Test photo {i + 1}")
+        truth = None
+        if chosen != "own":
+            img, truth = Image.fromarray(A["trial_images"][chosen]), CLASSES[A["trial_labels"][chosen]]
+        elif file is None:
+            right.html(say("wait", "<b>Waiting for your photo.</b> Upload one, or click a test photo."))
+            return
+        else:
             try:
                 img = ImageOps.exif_transpose(Image.open(file)).convert("RGB")
             except Exception:
                 st.error("This file could not be opened as a photo. Please try a JPG, PNG or WEBP.")
                 return
-        else:
-            img, truth = Image.fromarray(A["trial_images"][chosen]), CLASSES[A["trial_labels"][chosen]]
     p = predict(img)
     scene, sure = CLASSES[int(p.argmax())], float(p.max())
     verdict = (say("ok", "<b>Sure enough.</b> The tag is added automatically.") if sure >= SURE else
