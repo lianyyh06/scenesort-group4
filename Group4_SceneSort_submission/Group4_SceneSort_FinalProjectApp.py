@@ -590,7 +590,7 @@ def page_data():
             "street": "most streets have buildings along them. That makes these two scenes easy to mix up.",
             "glacier": "snow and rock also appear in mountain photos, so these two scenes overlap.",
             "mountain": "snowy peaks can look very much like a glacier.",
-            "sea": "waves, rocks, beaches, even a jellyfish. No other scene varies this much.",
+            "sea": "waves, rocks, beaches, even an animal under water. No other scene varies this much.",
             "forest": "trees fill the whole photo, so it looks similar from corner to corner."}[scene])
 
     per_class = counts["per_class"]
